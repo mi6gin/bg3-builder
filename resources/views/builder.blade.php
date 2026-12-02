@@ -47,7 +47,7 @@
                     </div>
                 </section>
                 <section class="panel" aria-labelledby="abilities-title">
-                    <div class="section-head"><h2 id="abilities-title"><span aria-hidden="true">◇</span> Характеристики</h2><span class="count">База → с вещами</span></div>
+                    <div class="section-head"><h2 id="abilities-title"><span aria-hidden="true">◇</span> Характеристики</h2><span class="count">База → итог</span></div>
                     <div class="scores" id="scores"></div>
                     <div class="derived" id="derived-stats"></div>
                 </section>

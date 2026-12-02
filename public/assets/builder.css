@@ -64,6 +64,7 @@ h1 { font-size: clamp(2rem, 5vw, 3.25rem); letter-spacing: -.035em; line-height:
 .pick-button:not(:disabled):hover, .quiet:not(:disabled):hover, .icon-button:not(:disabled):hover, .gear-button:hover { border-color: #ac805f; background: #332632; }
 .pick-button { width: 100%; min-height: 40px; text-align: left; padding: 7px 9px 7px 11px; display: flex; align-items: center; justify-content: space-between; gap: 7px; overflow-wrap: anywhere; font-size: .91rem; }
 .pick-button.is-empty { color: var(--muted); }
+.feat-grid select { display: block; margin-top: 6px; color: var(--ink); font-family: inherit; }
 .chevron { flex: 0 0 7px; height: 7px; border: 1px solid var(--gold); border-top: 0; border-left: 0; transform: rotate(45deg); margin: -4px 3px 0 3px; }
 .quiet, .primary, .icon-button { min-height: 36px; padding: 7px 11px; font-size: .87rem; }
 .quiet { color: var(--muted); }

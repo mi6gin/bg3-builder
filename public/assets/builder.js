@@ -21,7 +21,24 @@ const hitDice = {
 
 function freshBuild() {
     return { race: '', subrace: '', classes: [{ id: 'Fighter', sub: '', level: 1 }],
-        gender: 'male', portraitClass: '', gear: {}, feats: {}, scores: [10, 10, 10, 10, 10, 10] };
+        gender: 'male', portraitClass: '', gear: {}, feats: {}, featPoints: {}, scores: [10, 10, 10, 10, 10, 10] };
+}
+
+const featAbilities = {
+    'Ability Improvement': [0, 1, 2, 3, 4, 5],
+    Athlete: [0, 1],
+    'Tavern Brawler': [0, 2],
+};
+
+function scoresWithFeats(build) {
+    const scores = [...build.scores];
+    for (const [key, feat] of Object.entries(build.feats)) {
+        const points = feat === 'Actor' ? [5] : build.featPoints[key] ?? [];
+        for (const index of points) {
+            if (Number.isInteger(index) && scores[index] < 20) scores[index]++;
+        }
+    }
+    return scores;
 }
 
 function restore() {
@@ -49,6 +66,11 @@ function restore() {
             const id = saved.feats?.[key];
             if (byId(catalog.feats, id) && (id === 'Ability Improvement' || !Object.values(build.feats).includes(id))) {
                 build.feats[key] = id;
+                const allowed = featAbilities[id];
+                if (allowed && Array.isArray(saved.featPoints?.[key])) {
+                    build.featPoints[key] = saved.featPoints[key].slice(0, id === 'Ability Improvement' ? 2 : 1)
+                        .map(index => allowed.includes(index) ? index : null);
+                }
             }
         }
         for (const slot of allSlots) {
@@ -75,7 +97,11 @@ function slotItems(slot, build = state) {
 }
 
 function validateOffHand(build) {
-    if (build.gear.off && !byId(slotItems(byId(allSlots, 'off'), build), build.gear.off)) delete build.gear.off;
+    const off = build.gear.off;
+    if (off && !byId(slotItems(byId(allSlots, 'off'), build), off)) {
+        delete build.gear.off;
+        return off;
+    }
 }
 
 function featSlots(build) {
@@ -106,8 +132,12 @@ function save() {
 function apply(change) {
     const focusId = document.activeElement?.id;
     change();
-    validateOffHand(state);
+    const removed = validateOffHand(state);
     save();
+    if (removed) {
+        const item = catalog.gear.flatMap(slot => slot.items).find(entry => entry.id === removed);
+        $('save-status').textContent += ' · Снят предмет из второй руки: ' + item.name;
+    }
     render();
     if (focusId && document.activeElement === document.body) $(focusId)?.focus({ preventScroll: true });
 }
@@ -406,16 +436,17 @@ function movementSpeed(gear, effect) {
 
 function renderStats() {
     const adjustments = equipmentAdjustments(state.gear);
-    const scores = scoresWithEquipment(state.scores, adjustments.effects);
+    const trained = scoresWithFeats(state);
+    const scores = scoresWithEquipment(trained, adjustments.effects);
     scores.forEach((score, index) => {
         const effective = $('effective-' + index);
         const changed = score !== state.scores[index];
         effective.hidden = !changed;
         effective.textContent = '→ ' + score;
-        effective.title = 'Значение с экипировкой';
+        effective.title = 'Итог с учётом черт и экипировки';
         $('modifier-' + index).textContent = signed(mod(score));
     });
-    const base = characterStats(state.scores, equipmentAdjustments({}));
+    const base = characterStats(trained, equipmentAdjustments({}));
     const current = characterStats(scores, adjustments);
     const effect = byId(movementOptions(), movementEffect);
     base.movement = movementSpeed({}, null).total;
@@ -476,7 +507,10 @@ function renderGear() {
 function pruneFeats() {
     const available = new Set(featSlots(state).map(slot => slot.key));
     for (const key of Object.keys(state.feats)) {
-        if (!available.has(key)) delete state.feats[key];
+        if (!available.has(key)) {
+            delete state.feats[key];
+            delete state.featPoints[key];
+        }
     }
 }
 
@@ -544,10 +578,29 @@ function renderFeats() {
             !Object.values(state.feats).includes(feat.id));
         const feat = byId(options, state.feats[slot.key]);
         const control = pickButton('feat-' + slot.row.id + '-' + slot.level, feat, 'Выбрать черту', options, id => {
+            if (id !== state.feats[slot.key]) delete state.featPoints[slot.key];
             if (id) state.feats[slot.key] = id;
             else delete state.feats[slot.key];
         }, { clear: 'Убрать черту' });
-        grid.append(labelControl(definition.name + ' · ' + slot.level + ' ур.', control));
+        const group = labelControl(definition.name + ' · ' + slot.level + ' ур.', control);
+        const allowed = featAbilities[feat?.id];
+        if (allowed) {
+            const count = feat.id === 'Ability Improvement' ? 2 : 1;
+            for (let point = 0; point < count; point++) {
+                const select = node('select', 'pick-button');
+                select.id = control.id + '-point-' + point;
+                select.setAttribute('aria-label', feat.name + ' · очко ' + (point + 1));
+                select.add(new Option('+1 к характеристике…', ''));
+                for (const index of allowed) select.add(new Option('+1 · ' + abilities[index], String(index)));
+                select.value = String(state.featPoints[slot.key]?.[point] ?? '');
+                select.addEventListener('change', () => apply(() => {
+                    const points = state.featPoints[slot.key] ??= [];
+                    points[point] = select.value === '' ? null : Number(select.value);
+                }));
+                group.append(select);
+            }
+        }
+        grid.append(group);
     }
     $('feats').replaceChildren(choices.length ? grid : node('p', 'empty', 'Первая черта открывается на 4-м уровне класса.'));
 }
@@ -607,7 +660,7 @@ function equipmentResources(adjustments) {
         if (!effects) return [];
         return [...(effects.resources ?? []), ...(effects.traits ?? [])].map(([name, detail]) => ({ item, name, detail }));
     });
-    const scores = scoresWithEquipment(state.scores, adjustments.effects);
+    const scores = scoresWithEquipment(scoresWithFeats(state), adjustments.effects);
     const strength = mod(scores[0]);
     const dexterity = mod(scores[1]);
     const armourBonuses = [
