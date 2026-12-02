@@ -12,6 +12,7 @@ const fullCasters = new Set(['Bard', 'Cleric', 'Druid', 'Sorcerer', 'Wizard']);
 const regularSlots = [[], [2], [3], [4, 2], [4, 3], [4, 3, 2], [4, 3, 3], [4, 3, 3, 1],
     [4, 3, 3, 2], [4, 3, 3, 3, 1], [4, 3, 3, 3, 2], [4, 3, 3, 3, 2, 1], [4, 3, 3, 3, 2, 1]];
 const twoHanded = new Set(['Greatsword']);
+const commonHandWeapons = new Set(['Dagger', 'Shortsword']);
 const sideWeapons = new Set(['Dagger', 'Shortsword', 'Knife of the Undermountain King']);
 const hitDice = {
     Barbarian: [12, 7], Fighter: [10, 6], Paladin: [10, 6], Ranger: [10, 6],
@@ -21,7 +22,7 @@ const hitDice = {
 
 function freshBuild() {
     return { race: '', subrace: '', classes: [{ id: 'Fighter', sub: '', level: 1 }],
-        gender: 'male', portraitClass: '', gear: {}, feats: {}, featPoints: {}, scores: [10, 10, 10, 10, 10, 10] };
+        gender: 'male', portraitClass: '', lateMulticlass: false, gear: {}, feats: {}, featPoints: {}, scores: [10, 10, 10, 10, 10, 10] };
 }
 
 const featAbilities = {
@@ -33,7 +34,7 @@ const featAbilities = {
 function scoresWithFeats(build) {
     const scores = [...build.scores];
     for (const [key, feat] of Object.entries(build.feats)) {
-        const points = feat === 'Actor' ? [5] : build.featPoints[key] ?? [];
+        const points = build.featPoints[key] ?? (feat === 'Actor' ? [5] : []);
         for (const index of points) {
             if (Number.isInteger(index) && scores[index] < 20) scores[index]++;
         }
@@ -60,12 +61,17 @@ function restore() {
             remaining -= level;
         }
         if (classes.length) build.classes = classes;
+        build.lateMulticlass = saved.lateMulticlass === true && canChooseTricksterOrder(build);
         if (saved.gender === 'female') build.gender = 'female';
         build.portraitClass = byId(build.classes, saved.portraitClass)?.id ?? '';
         for (const { key } of featSlots(build)) {
             const id = saved.feats?.[key];
             if (byId(catalog.feats, id) && (id === 'Ability Improvement' || !Object.values(build.feats).includes(id))) {
                 build.feats[key] = id;
+                // Earlier saves recorded the final manually entered score, without a feat allocation.
+                if (id === 'Actor' && (!saved.featPoints || Array.isArray(saved.featPoints[key]))) {
+                    build.featPoints[key] = [];
+                }
                 const allowed = featAbilities[id];
                 if (allowed && Array.isArray(saved.featPoints?.[key])) {
                     build.featPoints[key] = saved.featPoints[key].slice(0, id === 'Ability Improvement' ? 2 : 1)
@@ -75,7 +81,7 @@ function restore() {
         }
         for (const slot of allSlots) {
             const id = saved.gear?.[slot.id];
-            if (byId(slotItems(slot, build), id) && !Object.values(build.gear).includes(id)) build.gear[slot.id] = id;
+            if (byId(slotItems(slot, build), id) && canEquipCopy(build, id)) build.gear[slot.id] = id;
         }
         validateOffHand(build);
         build.scores = build.scores.map((base, index) =>
@@ -86,13 +92,18 @@ function restore() {
     return build;
 }
 
+function canEquipCopy(build, id) {
+    return commonHandWeapons.has(id) || !Object.values(build.gear).includes(id);
+}
+
 function slotItems(slot, build = state) {
     if (slot.id !== 'off') return slot.items;
     const main = build.gear.main;
     if (twoHanded.has(main)) return [];
     const dual = Object.values(build.feats).includes('Dual Wielder');
     const weapons = catalog.gear.find(entry => entry.id === 'main').items.filter(item =>
-        main && item.id !== main && !twoHanded.has(item.id) && (dual || (sideWeapons.has(main) && sideWeapons.has(item.id))));
+        main && (item.id !== main || commonHandWeapons.has(main)) && !twoHanded.has(item.id) &&
+        (dual || (sideWeapons.has(main) && sideWeapons.has(item.id))));
     return [...slot.items, ...weapons];
 }
 
@@ -109,6 +120,11 @@ function featSlots(build) {
         const thresholds = row.id === 'Fighter' ? [4, 6, 8, 12] : row.id === 'Rogue' ? [4, 8, 10, 12] : [4, 8, 12];
         return thresholds.filter(level => level <= row.level).map(level => ({ key: row.id + ':' + level, row, level }));
     });
+}
+
+function canChooseTricksterOrder(build) {
+    const first = build.classes[0];
+    return build.classes.length > 1 && first.sub === 'Arcane Trickster' && first.level >= 10;
 }
 
 let state = restore();
@@ -132,6 +148,7 @@ function save() {
 function apply(change) {
     const focusId = document.activeElement?.id;
     change();
+    if (!canChooseTricksterOrder(state)) state.lateMulticlass = false;
     const removed = validateOffHand(state);
     save();
     if (removed) {
@@ -475,7 +492,7 @@ function renderGear() {
         const trigger = button('', 'gear-button' + (selection ? ' equipped' : '') +
             (selection && slot.id === selectedGear ? ' active' : ''), () => {
             const available = slot.id.startsWith('ring-') || slot.id === 'off' || slot.id === 'main'
-                ? items.filter(item => item.id === selection?.id || !Object.values(state.gear).includes(item.id)) : items;
+                ? items.filter(item => item.id === selection?.id || canEquipCopy(state, item.id)) : items;
             openPicker(trigger, slot.name, available, selection?.id, id => {
                 if (id) state.gear[slot.id] = id;
                 else delete state.gear[slot.id];
@@ -583,6 +600,12 @@ function renderFeats() {
             else delete state.feats[slot.key];
         }, { clear: 'Убрать черту' });
         const group = labelControl(definition.name + ' · ' + slot.level + ' ур.', control);
+        if (feat?.id === 'Actor' && state.featPoints[slot.key]) {
+            group.append(node('p', 'class-notes', 'Старый билд сохранил введённую Харизму. Если в ней уже учтён «Актёр», вычтите это очко из базы перед включением бонуса.'));
+            group.append(button('Учитывать +1 к Харизме', 'quiet', () => apply(() => {
+                delete state.featPoints[slot.key];
+            })));
+        }
         const allowed = featAbilities[feat?.id];
         if (allowed) {
             const count = feat.id === 'Ability Improvement' ? 2 : 1;
@@ -724,7 +747,21 @@ function renderResources() {
     const casterLevel = casters.length === 1 ? Math.ceil(rawCasterLevel) : Math.floor(rawCasterLevel);
     const spellSlots = [...regularSlots[casterLevel]];
     const trickster = byId(classes, 'Rogue');
-    if (trickster?.sub === 'Arcane Trickster' && trickster.level >= 10 && [4, 5].includes(casterLevel)) spellSlots[0] = 6;
+    if (canChooseTricksterOrder(state)) {
+        const label = node('label', 'class-notes');
+        const toggle = node('input');
+        toggle.type = 'checkbox';
+        toggle.id = 'late-multiclass';
+        toggle.checked = state.lateMulticlass;
+        toggle.addEventListener('change', () => apply(() => { state.lateMulticlass = toggle.checked; }));
+        label.append(toggle, ' Второй класс взят после 10-го уровня плута');
+        groups.push(label);
+    }
+    if (trickster?.sub === 'Arcane Trickster' && trickster.level >= 10 &&
+        (classes.length === 1 || state.lateMulticlass)) {
+        spellSlots[0] = 6;
+        spellSlots[1] = 2;
+    }
     const adjustments = equipmentAdjustments(state.gear);
     const extraSlots = adjustments.sum('firstLevelSlots');
     if (extraSlots) spellSlots[0] = (spellSlots[0] ?? 0) + extraSlots;
