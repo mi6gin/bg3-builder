@@ -390,10 +390,13 @@ const standardMovement = 9;
 
 function movementOptions() {
     const { head, body, feet, main, off, ranged } = state.gear;
+    const haste = { add: 9, ac: 2, actions: 1,
+        description: '+9 м, +2 к классу брони, дополнительное действие и преимущество на спасброски Ловкости.' };
     const options = [
         { id: 'longstrider', name: 'Скороход', source: 'Longstrider (condition)', description: '+3 м к перемещению.', add: 3 },
-        { id: 'haste', name: 'Ускорение', source: 'Hastened (condition)', description: 'Удваивает перемещение.', multiplier: 2 },
-        { id: 'slow', name: 'Замедление', source: 'Slowed (condition)', description: 'Сокращает перемещение вдвое.', multiplier: .5 },
+        { id: 'haste', name: 'Ускорение', source: 'Hastened (condition)', ...haste },
+        { id: 'slow', name: 'Замедление', source: 'Slowed (condition)', multiplier: .5, ac: -2,
+            description: 'Половина скорости, −2 к классу брони и спасброскам Ловкости. Действие или бонусное действие на выбор. Реакция недоступна.' },
         { id: 'frost', name: 'Луч холода', source: 'Ray of Frost', description: '−3 м к перемещению.', add: -3 },
     ];
     if (head === 'Haste Helm') {
@@ -405,17 +408,19 @@ function movementOptions() {
     if (feet === 'Boots of Speed') options.push({ id: 'heels', name: 'Щелчок каблуками', source: 'Click Heels',
         description: 'Сапоги скорости удваивают перемещение на этот ход.', multiplier: 2 });
     if (ranged === 'Gontr Mael') options.push({ id: 'celestial', name: 'Небесное ускорение', source: 'Celestial Haste',
-        description: 'Гонтр Маэль даёт +9 м к перемещению на время эффекта.', add: 9 });
+        ...haste });
     if (byId(state.classes, 'Ranger')?.sub === 'Gloom Stalker') {
         options.push({ id: 'ambush', name: 'Ужасная засада', source: 'Dread Ambusher',
             description: 'Сумрачный охотник получает +3 м в первый ход боя.', add: 3 });
     }
     const armour = equipmentEffects[body]?.armour;
     const blade = main === 'Phalar Aluve' || sideWeapons.has(main);
-    if (byId(state.classes, 'Wizard')?.sub === 'Bladesinging' && blade && !equipmentEffects[off]?.shield &&
+    const wizard = byId(state.classes, 'Wizard');
+    if (wizard?.sub === 'Bladesinging' && blade && !equipmentEffects[off]?.shield &&
         (!armour || armour.kind === 'light')) {
+        const bonus = wizard.level >= 9 ? 4 : wizard.level >= 5 ? 3 : 2;
         options.push({ id: 'bladesong', name: 'Песнь клинка', source: 'Bladesong',
-            description: '+3 м, пока действует песнь.', add: 3 });
+            description: '+3 м, +' + bonus + ' к классу брони и спасброскам Телосложения, преимущество на Акробатику.', add: 3, ac: bonus });
     }
     return options;
 }
@@ -466,6 +471,7 @@ function renderStats() {
     const base = characterStats(trained, equipmentAdjustments({}));
     const current = characterStats(scores, adjustments);
     const effect = byId(movementOptions(), movementEffect);
+    current.ac += effect?.ac ?? 0;
     base.movement = movementSpeed({}, null).total;
     current.movement = movementSpeed(state.gear, effect).total;
     const rows = [
@@ -476,7 +482,7 @@ function renderStats() {
         const row = node('div', 'derived-row');
         const display = node('strong', current[key] === base[key] ? '' : 'derived-changed', format(current[key]));
         if (current[key] !== base[key]) {
-            display.title = key === 'movement' ? 'Подробный расчёт в разделе «Ресурсы»' : 'Без экипировки: ' + format(base[key]);
+            display.title = key === 'movement' ? 'Подробный расчёт в разделе «Ресурсы»' : 'Без экипировки и временного эффекта: ' + format(base[key]);
         }
         row.append(node('span', '', name), display);
         return row;
@@ -644,10 +650,7 @@ function slotGroup(title, items) {
     return group;
 }
 
-function renderMovement() {
-    const options = movementOptions();
-    const effect = byId(options, movementEffect);
-    if (!effect) movementEffect = '';
+function renderMovement(options, effect) {
     const movement = movementSpeed(state.gear, effect);
     const group = node('section', 'movement');
     group.setAttribute('aria-labelledby', 'movement-title');
@@ -672,6 +675,7 @@ function renderMovement() {
         movementEffect = id;
     }, { clear: 'Убрать временный эффект' });
     group.append(head, list, control);
+    if (effect) group.append(node('p', 'class-notes', effect.description));
     return group;
 }
 
@@ -724,7 +728,12 @@ function equipmentResources(adjustments) {
 function renderResources() {
     const classes = state.classes;
     const level = id => byId(classes, id)?.level ?? 0;
-    const options = [['Действие', 1], ['Бонусное действие', byId(classes, 'Rogue')?.sub === 'Thief' ? 2 : 1], ['Реакция', 1]];
+    const effects = movementOptions();
+    const effect = byId(effects, movementEffect);
+    if (!effect) movementEffect = '';
+    const options = effect?.id === 'slow'
+        ? [['Действие или бонусное действие', 1], ['Реакция', 0]]
+        : [['Действие', 1 + (effect?.actions ?? 0)], ['Бонусное действие', byId(classes, 'Rogue')?.sub === 'Thief' ? 2 : 1], ['Реакция', 1]];
     if (level('Barbarian')) {
         const barbarian = level('Barbarian');
         options.push(['Заряды ярости', barbarian >= 12 ? 5 : barbarian >= 6 ? 4 : barbarian >= 3 ? 3 : 2]);
@@ -736,7 +745,7 @@ function renderResources() {
     if (level('Cleric') >= 2) options.push(['Проведение божественной энергии', level('Cleric') >= 6 ? 2 : 1]);
     if (Object.values(state.feats).includes('Lucky')) options.push(['Очки удачи', 3]);
 
-    const groups = [resourceGrid(options), renderMovement()];
+    const groups = [resourceGrid(options), renderMovement(effects, effect)];
     const casters = classes.flatMap(row => {
         if (fullCasters.has(row.id)) return [row.level * 6];
         if (row.level >= 2 && ['Ranger', 'Paladin'].includes(row.id)) return [row.level * 3];
