@@ -53,6 +53,16 @@ function verifyConditions() {
         check('16,5 м', 14, 'Действие1', 1);
         choose('gear-off', 'Щит');
         check('13,5 м', 12, 'Действие1', 1);
+        choose('gear-hands', 'Перчатки ловкости');
+        function checkSpellBonus(value) {
+            const bonuses = [...document.querySelectorAll('#resources .resource')].map(el => el.textContent);
+            if (!bonuses.includes('Атаки заклинаниями+' + value)) throw Error('Incorrect spell attack bonus: ' + bonuses);
+        }
+        checkSpellBonus(1);
+        choose('gear-main', 'Маркохешкир');
+        checkSpellBonus(2);
+        choose('gear-hands', 'Снять предмет');
+        checkSpellBonus(1);
         document.body.textContent = 'CONDITIONS_PASS';
     } catch (error) {
         document.body.textContent = 'CONDITIONS_FAIL ' + error.message;

@@ -169,6 +169,7 @@ function node(tag, className, content) {
 function wiki(entry, label = 'BG3 Wiki') {
     const link = node('a', '', label);
     link.href = 'https://bg3.wiki/wiki/' + encodeURIComponent((entry.source || entry.id).replaceAll(' ', '_'));
+    if (entry.section) link.hash = entry.section.replaceAll(' ', '_');
     link.target = '_blank';
     link.rel = 'noopener';
     link.setAttribute('aria-label', label + ': ' + entry.name);
@@ -691,8 +692,8 @@ function equipmentResources(adjustments) {
     const strength = mod(scores[0]);
     const dexterity = mod(scores[1]);
     const armourBonuses = [
-        ['Броски атаки', sum('attack'), signed],
-        ['Атаки заклинаниями', sum('spellAttack') ? sum('spellAttack') + sum('attack') : 0, signed],
+        ['Все броски атаки', sum('attack'), signed],
+        ['Атаки заклинаниями', sum('spellAttack') + sum('attack'), signed],
         ['Сл заклинаний', sum('spellDc'), signed],
         ['Все спасброски', sum('saves'), signed],
         ['Спасброски Ловкости', sum('dexSaves'), signed],
