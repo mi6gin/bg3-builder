@@ -45,13 +45,17 @@ function restore() {
         if (classes.length) build.classes = classes;
         if (saved.gender === 'female') build.gender = 'female';
         build.portraitClass = byId(build.classes, saved.portraitClass)?.id ?? '';
+        for (const { key } of featSlots(build)) {
+            const id = saved.feats?.[key];
+            if (byId(catalog.feats, id) && (id === 'Ability Improvement' || !Object.values(build.feats).includes(id))) {
+                build.feats[key] = id;
+            }
+        }
         for (const slot of allSlots) {
             const id = saved.gear?.[slot.id];
-            if (byId(slotItems(slot), id)) build.gear[slot.id] = id;
+            if (byId(slotItems(slot, build), id) && !Object.values(build.gear).includes(id)) build.gear[slot.id] = id;
         }
-        for (const { key } of featSlots(build)) {
-            if (byId(catalog.feats, saved.feats?.[key])) build.feats[key] = saved.feats[key];
-        }
+        validateOffHand(build);
         build.scores = build.scores.map((base, index) =>
             Number.isFinite(saved.scores?.[index]) ? integer(saved.scores[index], 1, 30) : base);
     } catch {
@@ -60,10 +64,18 @@ function restore() {
     return build;
 }
 
-function slotItems(slot) {
-    return slot.id === 'off'
-        ? [...slot.items, ...catalog.gear.find(entry => entry.id === 'main').items.filter(item => sideWeapons.has(item.id))]
-        : slot.items;
+function slotItems(slot, build = state) {
+    if (slot.id !== 'off') return slot.items;
+    const main = build.gear.main;
+    if (twoHanded.has(main)) return [];
+    const dual = Object.values(build.feats).includes('Dual Wielder');
+    const weapons = catalog.gear.find(entry => entry.id === 'main').items.filter(item =>
+        main && item.id !== main && !twoHanded.has(item.id) && (dual || (sideWeapons.has(main) && sideWeapons.has(item.id))));
+    return [...slot.items, ...weapons];
+}
+
+function validateOffHand(build) {
+    if (build.gear.off && !byId(slotItems(byId(allSlots, 'off'), build), build.gear.off)) delete build.gear.off;
 }
 
 function featSlots(build) {
@@ -94,6 +106,7 @@ function save() {
 function apply(change) {
     const focusId = document.activeElement?.id;
     change();
+    validateOffHand(state);
     save();
     render();
     if (focusId && document.activeElement === document.body) $(focusId)?.focus({ preventScroll: true });
@@ -321,7 +334,8 @@ function characterStats(scores, adjustments) {
     }
     const initiative = dexterity + sum('initiative') + (hasFeat('Alert') ? 5 : 0) +
         (hasSubclass('Gloom Stalker') ? 3 : 0) + ((byId(state.classes, 'Barbarian')?.level ?? 0) >= 7 ? 3 : 0);
-    return { health, ac: ac + sum('shield') + sum('ac'), initiative };
+    const paired = adjustments.weapons.some(([slot]) => slot === 'main') && adjustments.weapons.some(([slot]) => slot === 'off');
+    return { health, ac: ac + sum('shield') + sum('ac') + Number(paired && hasFeat('Dual Wielder')), initiative };
 }
 
 const metres = value => value.toLocaleString('ru') + ' м';
@@ -434,14 +448,17 @@ function renderGear() {
             openPicker(trigger, slot.name, available, selection?.id, id => {
                 if (id) state.gear[slot.id] = id;
                 else delete state.gear[slot.id];
-                if (slot.id === 'main' && twoHanded.has(id)) delete state.gear.off;
-                if (slot.id === 'off' && id && twoHanded.has(state.gear.main)) delete state.gear.main;
                 selectedGear = id ? slot.id : '';
             }, 'Снять предмет');
         }, 'gear-' + slot.id);
         trigger.append(itemIcon(selection, slot.icon), node('span', 'gear-name', selection?.name ?? slot.name));
         trigger.setAttribute('aria-label', slot.name + (selection ? ': ' + selection.name : ' — выбрать предмет'));
         trigger.setAttribute('aria-haspopup', 'dialog');
+        if (!items.length) {
+            trigger.disabled = true;
+            trigger.title = 'Вторая рука занята двуручным оружием';
+            trigger.setAttribute('aria-label', trigger.title);
+        }
         if (selection) trigger.title = selection.name;
         return trigger;
     }));
