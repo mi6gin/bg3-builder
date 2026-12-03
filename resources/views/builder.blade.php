@@ -9,6 +9,7 @@
     <script src="assets/catalog.js" defer></script>
     <script src="assets/equipment-thumbnails.js" defer></script>
     <script src="assets/equipment.js" defer></script>
+    <script src="assets/wiki-equipment.js" defer></script>
     <script src="assets/portrait-presets.js" defer></script>
     <script src="assets/portrait.js" defer></script>
     <script src="assets/builder.js" defer></script>

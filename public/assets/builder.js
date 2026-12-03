@@ -1,6 +1,24 @@
 'use strict';
 
 const abilities = ['Сила', 'Ловкость', 'Телосложение', 'Интеллект', 'Мудрость', 'Харизма'];
+const twoHanded = new Set();
+const commonHandWeapons = new Set();
+const sideWeapons = new Set();
+const bladesongWeapons = new Set();
+for (const record of wikiEquipment) {
+    const { id, slot, source, name, properties, description, image, weapon, armour, shield, ac } = record;
+    const category = catalog.gear.find(category => category.id === slot);
+    if (!category.items.some(item => item.id === id)) {
+        category.items.push({ id, source, name, properties, description });
+    }
+    equipmentThumbnails[id] ??= image;
+    equipmentEffects[id] = { weapon, armour, shield, ac, ...equipmentEffects[id] };
+    if (slot !== 'main') continue;
+    if (record.hand === 'two-handed') twoHanded.add(id);
+    if (record.common) commonHandWeapons.add(id);
+    if (record.light) sideWeapons.add(id);
+    if (['Daggers', 'Longswords', 'Rapiers', 'Scimitars', 'Shortswords', 'Sickles'].includes(record.type)) bladesongWeapons.add(id);
+}
 const allSlots = catalog.gear.flatMap(slot => slot.id === 'ring'
     ? [1, 2].map(number => ({ ...slot, id: 'ring-' + number, name: 'Кольцо ' + number }))
     : [slot]);
@@ -11,9 +29,6 @@ const integer = (value, low, high) => Math.min(high, Math.max(low, Math.trunc(Nu
 const fullCasters = new Set(['Bard', 'Cleric', 'Druid', 'Sorcerer', 'Wizard']);
 const regularSlots = [[], [2], [3], [4, 2], [4, 3], [4, 3, 2], [4, 3, 3], [4, 3, 3, 1],
     [4, 3, 3, 2], [4, 3, 3, 3, 1], [4, 3, 3, 3, 2], [4, 3, 3, 3, 2, 1], [4, 3, 3, 3, 2, 1]];
-const twoHanded = new Set(['Greatsword']);
-const commonHandWeapons = new Set(['Dagger', 'Shortsword']);
-const sideWeapons = new Set(['Dagger', 'Shortsword', 'Knife of the Undermountain King']);
 const hitDice = {
     Barbarian: [12, 7], Fighter: [10, 6], Paladin: [10, 6], Ranger: [10, 6],
     Bard: [8, 5], Cleric: [8, 5], Druid: [8, 5], Monk: [8, 5], Rogue: [8, 5], Warlock: [8, 5],
@@ -194,6 +209,7 @@ function itemIcon(item, symbol) {
         const image = node('img', 'gear-thumb');
         image.alt = '';
         image.decoding = 'async';
+        image.loading = 'lazy';
         image.referrerPolicy = 'no-referrer';
         image.addEventListener('load', () => { fallback.hidden = true; });
         image.addEventListener('error', () => { image.remove(); });
@@ -217,8 +233,8 @@ function normalized(text) {
     return text.toLocaleLowerCase('ru').replaceAll('ё', 'е').replace(/[’'_-]/g, ' ');
 }
 
-function openPicker(trigger, title, options, selected, action, clear) {
-    pickerState = { trigger, options, selected, action, clear };
+function openPicker(trigger, title, options, selected, action, clear, available) {
+    pickerState = { trigger, options, selected, action, clear, available };
     $('picker-title').textContent = title;
     $('picker-search').value = '';
     renderOptions();
@@ -237,7 +253,7 @@ function choose(id) {
 
 function renderOptions() {
     const search = normalized($('picker-search').value).trim().split(/\s+/).filter(Boolean);
-    const { options, selected, clear } = pickerState;
+    const { options, selected, clear, available } = pickerState;
     const matches = options.filter(item => {
         const searchable = normalized([item.name, item.id, item.properties, item.description].join(' '));
         return search.every(word => searchable.includes(word));
@@ -245,6 +261,10 @@ function renderOptions() {
     const rows = matches.map(item => {
         const row = node('div', 'option' + (item.id === selected ? ' selected' : ''));
         const select = button('', '', () => choose(item.id));
+        if (available && !available.has(item.id)) {
+            select.disabled = true;
+            select.title = 'Предмет уже надет или несовместим с текущим оружием';
+        }
         const details = node('span', 'option-copy');
         details.append(node('strong', '', item.name));
         if (item.properties) details.append(node('span', 'description', item.properties));
@@ -264,6 +284,7 @@ function renderOptions() {
         rows.unshift(clearRow);
     }
     $('picker-list').replaceChildren(...(rows.length ? rows : [node('p', 'empty', 'Ничего не найдено.')]));
+    $('picker-list').scrollTop = 0;
 }
 
 function labelControl(label, control) {
@@ -374,7 +395,10 @@ function characterStats(scores, adjustments) {
     }, 0);
     const draconic = hasSubclass('Draconic Bloodline') ? byId(state.classes, 'Sorcerer').level : 0;
     const health = classHitPoints + draconic + total() * (Number(state.subrace === 'Gold Dwarf') + (hasFeat('Tough') ? 2 : 0));
-    let ac = armour ? armour.base + (armour.kind === 'heavy' ? 0 : dexterity) : 10 + dexterity;
+    let armourDex = dexterity;
+    if (armour?.kind === 'heavy') armourDex = 0;
+    if (armour?.kind === 'medium' && !armour.fullDex) armourDex = Math.min(2, dexterity);
+    let ac = armour ? armour.base + armourDex : 10 + dexterity;
     if (!armour) {
         if (hasClass('Barbarian')) ac = Math.max(ac, 10 + dexterity + constitution);
         if (hasClass('Monk') && !sum('shield')) ac = Math.max(ac, 10 + dexterity + mod(scores[4]));
@@ -415,7 +439,7 @@ function movementOptions() {
             description: 'Сумрачный охотник получает +3 м в первый ход боя.', add: 3 });
     }
     const armour = equipmentEffects[body]?.armour;
-    const blade = main === 'Phalar Aluve' || sideWeapons.has(main);
+    const blade = bladesongWeapons.has(main);
     const wizard = byId(state.classes, 'Wizard');
     if (wizard?.sub === 'Bladesinging' && blade && !equipmentEffects[off]?.shield &&
         (!armour || armour.kind === 'light')) {
@@ -500,20 +524,18 @@ function renderGear() {
             (selection && slot.id === selectedGear ? ' active' : ''), () => {
             const available = slot.id.startsWith('ring-') || slot.id === 'off' || slot.id === 'main'
                 ? items.filter(item => item.id === selection?.id || canEquipCopy(state, item.id)) : items;
-            openPicker(trigger, slot.name, available, selection?.id, id => {
+            const category = slot.id === 'off'
+                ? [...slot.items, ...byId(catalog.gear, 'main').items.filter(item => !twoHanded.has(item.id))]
+                : items;
+            openPicker(trigger, slot.name, category, selection?.id, id => {
                 if (id) state.gear[slot.id] = id;
                 else delete state.gear[slot.id];
                 selectedGear = id ? slot.id : '';
-            }, 'Снять предмет');
+            }, 'Снять предмет', new Set(available.map(item => item.id)));
         }, 'gear-' + slot.id);
         trigger.append(itemIcon(selection, slot.icon), node('span', 'gear-name', selection?.name ?? slot.name));
         trigger.setAttribute('aria-label', slot.name + (selection ? ': ' + selection.name : ' — выбрать предмет'));
         trigger.setAttribute('aria-haspopup', 'dialog');
-        if (!items.length) {
-            trigger.disabled = true;
-            trigger.title = 'Вторая рука занята двуручным оружием';
-            trigger.setAttribute('aria-label', trigger.title);
-        }
         if (selection) trigger.title = selection.name;
         return trigger;
     }));

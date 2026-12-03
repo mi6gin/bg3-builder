@@ -31,6 +31,20 @@ function verifyConditions() {
         if (actual.some((value, i) => value !== expected[i])) throw Error(JSON.stringify({actual, expected}));
     }
     try {
+        document.getElementById('gear-head').click();
+        const search = document.getElementById('picker-search');
+        const visibleNames = () => [...document.querySelectorAll('#picker-list .option-copy strong')].map(el => el.textContent);
+        const allNames = visibleNames();
+        if (search.value || allNames.length !== 102) throw Error('Incomplete head slot');
+        for (const query of ['балд', 'baldur', 'несуществующийпредмет', '']) {
+            search.value = query;
+            search.dispatchEvent(new Event('input', { bubbles: true }));
+            const names = visibleNames();
+            if (!query && names.join('|') !== allNames.join('|')) throw Error('Clearing search lost items');
+            if (query === 'несуществующийпредмет' && names.length) throw Error('Unexpected results');
+            if (['балд', 'baldur'].includes(query) && !names.includes('Шлем Балдурана')) throw Error('Partial search failed');
+        }
+        document.getElementById('close-picker').click();
         check('16,5 м', 10, 'Действие1', 1);
         choose('movement-effect', 'Ускорение');
         check('25,5 м', 12, 'Действие2', 1);

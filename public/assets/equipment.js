@@ -7,7 +7,7 @@ const equipmentEffects = {
     'Cloak of Protection': { ac: 1, saves: 1 },
     'Cloak of Displacement': { traits: [['Смещение', 'Помеха атакам по владельцу до первого полученного урона. Возвращается в начале хода.']] },
     'Leather Armour': { armour: { base: 11, kind: 'light' } },
-    'Armour of Agility': { armour: { base: 17, kind: 'medium' }, saves: 2, traits: [['Особый материал', 'Полный модификатор Ловкости к КБ. Без помехи скрытности.']] },
+    'Armour of Agility': { armour: { base: 17, kind: 'medium', fullDex: true }, saves: 2, traits: [['Особый материал', 'Полный модификатор Ловкости к КБ. Без помехи скрытности.']] },
     'Helldusk Armour': { armour: { base: 21, kind: 'heavy' }, damageReduction: 3,
         resources: [['Полёт', 'Бонусное действие · долгий отдых']],
         traits: [['Защита адского сумрака', 'Сопротивление огню, иммунитет к горению и владение этим доспехом. При успешном спасброске может поджечь заклинателя.']] },
