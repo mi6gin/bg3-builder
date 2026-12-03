@@ -77,6 +77,11 @@ function verifyConditions() {
         checkSpellBonus(2);
         choose('gear-hands', 'Снять предмет');
         checkSpellBonus(1);
+        document.getElementById('gear-head').click();
+        const shadow = [...document.querySelectorAll('#picker-list .option-copy')].find(el => el.querySelector('strong').textContent === 'Тень Мензоберранзана');
+        if (!shadow?.textContent.includes('невидимым')) throw Error('Missing picker description');
+        shadow.closest('button').click();
+        if (!document.getElementById('item-detail').textContent.includes('невидимым')) throw Error('Missing equipped description');
         document.body.textContent = 'CONDITIONS_PASS';
     } catch (error) {
         document.body.textContent = 'CONDITIONS_FAIL ' + error.message;
