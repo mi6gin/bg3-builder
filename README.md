@@ -4,135 +4,39 @@
 
 ![Лесная эльфийка, следопыт 5-го уровня. Слева портрет и характеристики, справа экипировка и выбор подкласса.](docs/images/builder.png)
 
-## Запуск на своём компьютере
+## Запуск через Docker
 
-Для запуска нужны PHP 8.2 или новее с расширениями Laravel и Composer 2. База данных, Node.js и сборка фронтенда для этого проекта не требуются. [Требования Laravel](https://laravel.com/docs/12.x/deployment#server-requirements)
+Понадобится Docker с Compose. Откройте терминал в папке репозитория и выполните:
 
-1. Скачайте репозиторий и откройте терминал в папке, где лежит `artisan`.
-2. При первом запуске установите зависимости и создайте локальный ключ приложения.
-
-   ```sh
-   composer install
-   php -r "if (!file_exists('.env')) copy('.env.example', '.env');"
-   php artisan key:generate
-   ```
-
-3. Запустите сервер. При последующих запусках достаточно этой команды.
-
-   ```sh
-   php -S 127.0.0.1:8736 -t public
-   ```
-
-4. Откройте [билдер в браузере](http://127.0.0.1:8736). Чтобы вернуться к сохранённому персонажу, используйте тот же браузер, адрес и порт. Кнопка **Сбросить билд** запросит подтверждение.
-
-## Размещение на сервере
-
-Ниже показана установка на чистый VPS с **Ubuntu Server 24.04 LTS**, Nginx и PHP 8.3-FPM. Понадобятся SSH-доступ, пользователь с правом `sudo` и домен. Во всех примерах замените `builder.example.org` на свой домен. Билды игроков хранятся в их браузерах, поэтому для этой версии достаточно одного веб-сервера без базы данных.
-
-### 1. Подготовьте домен и сервер
-
-У регистратора домена создайте запись **A**, указывающую на публичный IPv4-адрес VPS. Если используете запись **AAAA**, направьте её на IPv6-адрес того же сервера. Разрешите входящие TCP-подключения на порты 80 и 443 в панели хостинга и в брандмауэре сервера. Подключитесь по SSH и установите пакеты.
-
-```bash
-sudo apt update
-sudo apt install nginx php8.3-fpm php8.3-cli php8.3-mbstring php8.3-xml php8.3-curl php8.3-zip composer git curl certbot python3-certbot-nginx
-sudo systemctl enable --now nginx php8.3-fpm
+```sh
+docker compose up -d --build
 ```
 
-### 2. Установите билдер
+После сборки откройте [билдер](http://127.0.0.1:8736/). PHP, Apache и зависимости Composer находятся внутри образа. Контейнер обслуживает файлы из `public/`, а порт по умолчанию открыт только на локальном адресе.
 
-Скопируйте HTTPS-адрес репозитория через кнопку **Code** на GitHub. Следующие команды создают каталог сайта и устанавливают зависимости от имени вашего SSH-пользователя.
-
-```bash
-read -rp 'HTTPS-адрес репозитория: ' repo_url
-sudo install -d -m 755 -o "$(id -un)" /var/www/bg3-builder
-git clone "$repo_url" /var/www/bg3-builder
-cd /var/www/bg3-builder
-composer install --no-dev --optimize-autoloader
-composer check-platform-reqs --no-dev
-cp .env.example .env
-nano .env
+```sh
+docker compose logs -f app
+docker compose down
 ```
 
-Измените три строки в `.env`, сохранив остальные настройки из примера.
+Первая команда показывает журнал. Чтобы выйти из просмотра, нажмите Ctrl+C. Вторая команда выключает контейнер.
+
+## Размещение через Docker на сервере
+
+Клонируйте репозиторий на сервер с Docker и Compose. Укажите в файле `.env` рядом с `compose.yaml` публичный адрес сайта и сохраните постоянный ключ приложения. Сгенерируйте значение ключа командой:
+
+```sh
+docker compose run --build --rm --no-deps app php artisan key:generate --show
+```
 
 ```dotenv
-APP_ENV=production
-APP_DEBUG=false
 APP_URL=https://builder.example.org
+APP_KEY=base64:ВСТАВЬТЕ_СГЕНЕРИРОВАННЫЙ_КЛЮЧ
 ```
 
-Создайте ключ приложения один раз при первой установке. Дайте PHP-FPM доступ на чтение к настройкам и на запись к рабочим каталогам Laravel.
+Выполните `docker compose up -d --build` и направьте HTTPS-прокси на сервере на `http://127.0.0.1:8736`. Откройте свой домен и проверьте, что загружается каталог экипировки.
 
-```bash
-php artisan key:generate --force
-sudo chgrp www-data .env
-chmod 640 .env
-sudo chgrp -R www-data storage bootstrap/cache
-sudo chmod -R g+rwX storage bootstrap/cache
-sudo find storage bootstrap/cache -type d -exec chmod g+s {} +
-```
-
-### 3. Настройте Nginx
-
-Откройте `sudo nano /etc/nginx/sites-available/bg3-builder` и вставьте конфигурацию ниже. Корень сайта указывает на `public/`, чтобы Nginx раздавал страницу и её ресурсы, а файл `.env` оставался за пределами веб-каталога. [Руководство Laravel по размещению](https://laravel.com/docs/12.x/deployment)
-
-```nginx
-server {
-    listen 80;
-    listen [::]:80;
-    server_name builder.example.org;
-    root /var/www/bg3-builder/public;
-    index index.php;
-
-    location / {
-        try_files $uri $uri/ /index.php?$query_string;
-    }
-
-    location = /index.php {
-        include fastcgi_params;
-        fastcgi_param SCRIPT_FILENAME $document_root/index.php;
-        fastcgi_pass unix:/run/php/php8.3-fpm.sock;
-    }
-
-    location ~ /\.(?!well-known) {
-        deny all;
-    }
-}
-```
-
-Включите конфигурацию. Команда перезагрузит Nginx после успешной проверки синтаксиса.
-
-```bash
-sudo ln -s /etc/nginx/sites-available/bg3-builder /etc/nginx/sites-enabled/bg3-builder
-sudo nginx -t && sudo systemctl reload nginx
-```
-
-### 4. Включите HTTPS и проверьте сайт
-
-Когда домен начнёт указывать на сервер, выпустите сертификат и проверьте его автоматическое продление.
-
-```bash
-sudo certbot --nginx --redirect -d builder.example.org
-sudo certbot renew --dry-run
-curl -I https://builder.example.org/
-curl -I https://builder.example.org/assets/builder.js
-```
-
-Оба запроса должны вернуть `200`. Откройте домен по HTTPS, выберите расу и предмет, затем обновите страницу. Персонаж должен восстановиться. При ошибке `502` проверьте `systemctl status php8.3-fpm` и путь к сокету в Nginx. При ошибке `500` проверьте ключ в `.env`, права на рабочие каталоги и журнал `/var/log/nginx/error.log`.
-
-### Как обновить установленный сайт
-
-Выполните команды из-под того же пользователя, который клонировал проект. Текущие `.env` и `APP_KEY` используются и после обновления.
-
-```bash
-cd /var/www/bg3-builder
-git pull --ff-only origin main
-composer install --no-dev --optimize-autoloader
-composer check-platform-reqs --no-dev
-sudo -u www-data php artisan view:clear
-curl -I https://builder.example.org/
-```
+Для обновления сайта выполните `git pull --ff-only origin main`, затем `docker compose up -d --build`. Docker пересоберёт образ с обновлёнными файлами проекта.
 
 ## Соберите первого персонажа
 

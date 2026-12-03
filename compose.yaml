@@ -1,0 +1,25 @@
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:${BG3_PORT:-8736}:80"
+    environment:
+      APP_NAME: BG3 Билдер
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_URL: "${APP_URL:-http://127.0.0.1:8736}"
+      APP_KEY: "${APP_KEY:-}"
+      APP_LOCALE: ru
+      SESSION_DRIVER: array
+      CACHE_STORE: array
+      LOG_CHANNEL: stderr
+    command:
+      - sh
+      - -ec
+      - |
+        if [ -z "$$APP_KEY" ]; then
+          APP_KEY="$$(php artisan key:generate --show)"
+          export APP_KEY
+        fi
+        exec apache2-foreground
+    restart: unless-stopped
