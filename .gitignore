@@ -1,5 +1,6 @@
 /vendor/
 /.env
+/.env.*
+!/.env.example
 /bootstrap/cache/*.php
 /storage/logs/*.log
-/composer.lock
