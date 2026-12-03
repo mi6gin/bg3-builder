@@ -82,6 +82,8 @@ function verifyConditions() {
         if (!shadow?.textContent.includes('невидимым')) throw Error('Missing picker description');
         shadow.closest('button').click();
         if (!document.getElementById('item-detail').textContent.includes('невидимым')) throw Error('Missing equipped description');
+        choose('gear-head', 'Обруч теневых чар');
+        if (!document.getElementById('item-detail').textContent.includes('в затенении')) throw Error('Missing Shadespell condition');
         document.body.textContent = 'CONDITIONS_PASS';
     } catch (error) {
         document.body.textContent = 'CONDITIONS_FAIL ' + error.message;
