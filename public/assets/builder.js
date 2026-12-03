@@ -8,9 +8,12 @@ const bladesongWeapons = new Set();
 for (const record of wikiEquipment) {
     const { id, slot, source, name, properties, description, image, weapon, armour, shield, ac } = record;
     const category = catalog.gear.find(category => category.id === slot);
-    if (!category.items.some(item => item.id === id)) {
-        category.items.push({ id, source, name, properties, description });
+    let item = category.items.find(item => item.id === id);
+    if (!item) {
+        item = { id, source, name, properties, description };
+        category.items.push(item);
     }
+    item.abilities = record.abilities;
     equipmentThumbnails[id] ??= image;
     equipmentEffects[id] = { weapon, armour, shield, ac, ...equipmentEffects[id] };
     if (slot !== 'main') continue;
@@ -251,6 +254,31 @@ function choose(id) {
     if (next && !next.disabled) next.focus({ preventScroll: true });
 }
 
+function abilityCards(item, collapsible = false) {
+    const group = node(collapsible ? 'details' : 'div', 'ability-cards');
+    if (!item.abilities?.length) return group;
+    if (collapsible) group.append(node('summary', '', 'Способности предмета (' + item.abilities.length + ')'));
+    for (const ability of item.abilities) {
+        const card = node('div', 'ability-card');
+        const heading = node('div', 'ability-heading');
+        if (ability.icon) {
+            const icon = node('img');
+            icon.alt = '';
+            icon.loading = 'lazy';
+            icon.src = ability.icon;
+            icon.addEventListener('error', () => icon.remove());
+            heading.append(icon);
+        }
+        heading.append(node('strong', '', ability.name), node('span', '', ability.kind +
+            (ability.level && ability.level !== '0' ? ' · ур. ' + ability.level : '')));
+        card.append(heading, node('p', '', ability.effect), node('p', '', 'Цель: ' + ability.target +
+            (ability.range ? ' · Дальность: ' + ability.range + ' м' : '')),
+            node('p', '', 'Цена: ' + ability.cost + ' · Откат: ' + ability.recharge), wiki({id: ability.source, name: ability.name}));
+        group.append(card);
+    }
+    return group;
+}
+
 function renderOptions() {
     const search = normalized($('picker-search').value).trim().split(/\s+/).filter(Boolean);
     const { options, selected, clear, available } = pickerState;
@@ -276,6 +304,7 @@ function renderOptions() {
         select.append(details);
         if (item.id === selected) select.setAttribute('aria-current', 'true');
         row.append(select, wiki(item, 'Wiki'));
+        if (item.abilities?.length) row.append(abilityCards(item, true));
         return row;
     });
     if (clear && selected && !search.length) {
@@ -547,6 +576,7 @@ function renderGear() {
         const title = node('div', 'item-title');
         title.append(itemIcon(item, slot.icon), node('strong', '', item.name + ' · ' + item.properties));
         detail.replaceChildren(title, node('p', '', item.description), wiki(item));
+        if (item.abilities?.length) detail.append(abilityCards(item));
     }
 }
 

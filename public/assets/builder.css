@@ -173,3 +173,10 @@ dialog[open] { display: flex; flex-direction: column; gap: 12px; }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; }
 }
+.ability-cards { grid-column: 1 / -1; min-width: 0; }
+.ability-cards summary { cursor: pointer; color: var(--gold); padding: 6px 0; }
+.ability-card { margin-top: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 6px; }
+.ability-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ability-heading img { width: 36px; height: 36px; object-fit: contain; }
+.ability-heading span, .ability-card p { font-size: .86rem; }
+.ability-card p { margin: 5px 0; }

@@ -84,6 +84,12 @@ function verifyConditions() {
         if (!document.getElementById('item-detail').textContent.includes('невидимым')) throw Error('Missing equipped description');
         choose('gear-head', 'Обруч теневых чар');
         if (!document.getElementById('item-detail').textContent.includes('в затенении')) throw Error('Missing Shadespell condition');
+        choose('gear-cloak', 'Мантия Святого Воина');
+        const card = document.querySelector('#item-detail .ability-card');
+        if (!card?.querySelector('img') || !['Заклинание', '1d4', '9 м', 'Цена: Действие', 'Откат: Короткий отдых'].every(text => card.textContent.includes(text))) throw Error('Incomplete item ability card');
+        choose('gear-amulet', 'Амулет туманного шага');
+        const teleport = document.querySelector('#item-detail .ability-card');
+        if (!teleport?.textContent.includes('Бонусное действие') || !teleport.textContent.includes('выбранную точку')) throw Error('Incorrect teleport card');
         document.body.textContent = 'CONDITIONS_PASS';
     } catch (error) {
         document.body.textContent = 'CONDITIONS_FAIL ' + error.message;
