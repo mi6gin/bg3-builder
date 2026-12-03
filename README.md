@@ -87,7 +87,7 @@ APP_KEY=base64:ВСТАВЬТЕ_СГЕНЕРИРОВАННЫЙ_КЛЮЧ
 | --- | --- |
 | Каталог боевой экипировки и данные карточек способностей | [wiki-equipment.js](public/assets/wiki-equipment.js) |
 | Расу, класс, черту или описание предмета | [catalog.js](public/assets/catalog.js) |
-| Свойства экипировки и адреса миниатюр | [equipment.js](public/assets/equipment.js) · [equipment-thumbnails.js](public/assets/equipment-thumbnails.js) |
+| Расчётные свойства экипировки | [equipment.js](public/assets/equipment.js) |
 | Правила сборки, ресурсы и сохранение | [builder.js](public/assets/builder.js) |
 | Внешность персонажей | [portrait-presets.js](public/assets/portrait-presets.js) · [portrait.js](public/assets/portrait.js) |
 | Страницу и её оформление | [Шаблон Blade](resources/views/builder.blade.php) · [builder.css](public/assets/builder.css) |

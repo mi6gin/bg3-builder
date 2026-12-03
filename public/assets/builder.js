@@ -1,6 +1,7 @@
 'use strict';
 
 const abilities = ['Сила', 'Ловкость', 'Телосложение', 'Интеллект', 'Мудрость', 'Харизма'];
+const equipmentThumbnails = Object.create(null);
 const twoHanded = new Set();
 const commonHandWeapons = new Set();
 const sideWeapons = new Set();

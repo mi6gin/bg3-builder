@@ -4,3 +4,4 @@
 !/.env.example
 /bootstrap/cache/*.php
 /storage/logs/*.log
+/storage/framework/views/
